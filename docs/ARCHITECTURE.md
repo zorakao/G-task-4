@@ -20,7 +20,7 @@
 ├── .env                            # 環境變數（不進版控）
 ├── .env.example                    # 環境變數範本
 ├── CLAUDE.md / AGENTS.md           # AI 協作規則（共享規則須一致；AGENTS 另有 Codex 代理說明）
-├── .claude/skills/work-issue/SKILL.md # Claude Code Issue 工作流程（本機待審閱，尚未提交）
+├── .claude/skills/work-issue/SKILL.md # Claude Code Issue 工作流程
 ├── .codex/agents/                 # security-reviewer、code-reviewer、test-runner 角色設定
 ├── .github/
 │   └── workflows/test.yml          # GitHub Actions CI：Unit + Integration Test（不跑 E2E）

@@ -66,7 +66,7 @@ GitHub Actions（`.github/workflows/test.yml`）只執行 `test:unit` 與 `test:
 
 ### 單一 Issue：work-issue
 
-Skill 位於 [.claude/skills/work-issue/SKILL.md](.claude/skills/work-issue/SKILL.md)，本機檔案目前待審閱、尚未提交。Claude Code 呼叫方式：
+Skill 位於 [.claude/skills/work-issue/SKILL.md](.claude/skills/work-issue/SKILL.md)。Claude Code 呼叫方式：
 
 ```text
 /work-issue <編號>
