@@ -1,0 +1,11 @@
+default_permissions = "acceptance-protected"
+
+[permissions.acceptance-protected]
+description = "Project editing with read-only acceptance tests"
+extends = ":workspace"
+
+[permissions.acceptance-protected.filesystem.":workspace_roots"]
+"tests/acceptance" = "read"
+
+[permissions.acceptance-protected.network]
+enabled = true
