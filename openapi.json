@@ -233,6 +233,10 @@
                   "recipientAddress": {
                     "type": "string"
                   },
+                  "couponCode": {
+                    "type": "string",
+                    "description": "選填，不分大小寫；FLOWER100、SPRING10 可用，SUMMER50 已失效"
+                  },
                   "shippingMethod": {
                     "type": "string",
                     "enum": [
@@ -267,6 +271,14 @@
                         },
                         "order_no": {
                           "type": "string"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "discount": {
+                          "type": "integer",
+                          "description": "僅折抵商品小計；免運門檻以折後小計判斷"
                         },
                         "subtotal": {
                           "type": "integer"
@@ -328,7 +340,7 @@
             }
           },
           "400": {
-            "description": "購物車為空或庫存不足或收件資訊缺失"
+            "description": "購物車為空、庫存不足、收件資訊缺失或優惠碼無效（INVALID_COUPON）"
           }
         }
       },
@@ -363,6 +375,14 @@
                               },
                               "order_no": {
                                 "type": "string"
+                              },
+                              "coupon_code": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "discount": {
+                                "type": "integer",
+                                "description": "僅折抵商品小計；免運門檻以折後小計判斷"
                               },
                               "subtotal": {
                                 "type": "integer"
@@ -448,6 +468,14 @@
                         },
                         "recipient_address": {
                           "type": "string"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "discount": {
+                          "type": "integer",
+                          "description": "僅折抵商品小計；免運門檻以折後小計判斷"
                         },
                         "subtotal": {
                           "type": "integer"

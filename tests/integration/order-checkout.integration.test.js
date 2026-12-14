@@ -455,4 +455,48 @@ describe('Order checkout integration flow', () => {
       expect(db.prepare('SELECT status FROM orders WHERE id = ?').get(order.id).status).toBe('pending');
     }
   });
+  it.each([['home_delivery', 120], ['convenience_store', 60]])(
+    'persists coupon amounts and signs the discounted payment total for %s', async (shippingMethod, baseFee) => {
+      const product = createProduct({ price: 1550, stock: 5 });
+      const member = await registerMember();
+      await addProductToCart(member.token, product.id, 1);
+      const response = await request(app).post('/api/orders')
+        .set('Authorization', `Bearer ${member.token}`)
+        .send({ ...ORDER_PAYLOAD, shippingMethod, couponCode: 'flower100' });
+      expectEnvelope(response, 201);
+      const expected = {
+        subtotal: 1550, coupon_code: 'FLOWER100', discount: 100,
+        shipping_fee: baseFee + 450, total_amount: 1450 + baseFee + 450
+      };
+      expect(response.body.data).toMatchObject(expected);
+      const persisted = db.prepare('SELECT * FROM orders WHERE id = ?').get(response.body.data.id);
+      expect(persisted).toMatchObject(expected);
+      const detail = await request(app).get(`/api/orders/${persisted.id}`)
+        .set('Authorization', `Bearer ${member.token}`);
+      expect(detail.body.data).toMatchObject(expected);
+      const form = await request(app).get(`/ecpay/payment/${persisted.id}`);
+      const params = parseHiddenInputs(form.text);
+      expect(params.TotalAmount).toBe(String(expected.total_amount));
+      expect(verifyCheckMacValue(params, ECPAY_CONFIG.hashKey, ECPAY_CONFIG.hashIV)).toBe(true);
+    }
+  );
+
+  it('rejects invalid coupons without changing any order, item, product or cart fields', async () => {
+    const member = await registerMember();
+    await addProductToCart(member.token, primaryProduct.id, 1);
+    function snapshot() {
+      return Object.fromEntries(['orders', 'order_items', 'products', 'cart_items']
+        .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()]));
+    }
+    const before = snapshot();
+    for (const couponCode of ['SUMMER50', 'FLOWER100', 'UNKNOWN', '', null, 10, true, ['SPRING10'], {}]) {
+      const response = await request(app).post('/api/orders')
+        .set('Authorization', `Bearer ${member.token}`)
+        .send({ ...ORDER_PAYLOAD, couponCode });
+      expectEnvelope(response, 400);
+      expect(response.body).toMatchObject({ data: null, error: 'INVALID_COUPON' });
+      expect(snapshot()).toEqual(before);
+    }
+  });
+
 });
