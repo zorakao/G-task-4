@@ -129,6 +129,14 @@ describe('Orders API', () => {
     expect(Array.isArray(res.body.data.items)).toBe(true);
   });
 
+  it('should not expose another member order', async () => {
+    const other = await registerUser();
+    const res = await request(app).get(`/api/orders/${orderId}`)
+      .set('Authorization', `Bearer ${other.token}`);
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ data: null, error: 'NOT_FOUND' });
+  });
+
   it('should return 404 for non-existent order', async () => {
     const res = await request(app)
       .get('/api/orders/non-existent-order-id')

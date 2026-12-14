@@ -25,13 +25,15 @@ function mergeGuestCart(sessionId, userId) {
   const findMemberItem = db.prepare('SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ?');
   const updateQuantity = db.prepare('UPDATE cart_items SET quantity = ? WHERE id = ?');
   const insertItem = db.prepare('INSERT INTO cart_items (id, user_id, product_id, quantity) VALUES (?, ?, ?, ?)');
+  const deleteItem = db.prepare('DELETE FROM cart_items WHERE id = ?');
 
   db.transaction(() => {
     for (const item of guestItems) {
       const memberItem = findMemberItem.get(userId, item.product_id);
       const quantity = Math.min((memberItem ? memberItem.quantity : 0) + item.quantity, item.stock);
       if (memberItem) {
-        if (quantity > memberItem.quantity) updateQuantity.run(quantity, memberItem.id);
+        if (quantity === 0) deleteItem.run(memberItem.id);
+        else if (quantity !== memberItem.quantity) updateQuantity.run(quantity, memberItem.id);
       } else if (quantity > 0) {
         insertItem.run(uuidv4(), userId, item.product_id, quantity);
       }

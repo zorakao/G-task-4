@@ -177,4 +177,53 @@ describe('Cart API', () => {
     expect(memberCart.body.data.items[0]).toHaveProperty('product_id', limitedProductId);
     expect(memberCart.body.data.items[0]).toHaveProperty('quantity', 2);
   });
+  it.each(['guest', 'member'])('should reject invalid PATCH quantities without changing the %s cart', async (mode) => {
+    const db = require('../src/database');
+    const member = await registerUser();
+    const header = mode === 'guest' ? 'X-Session-Id' : 'Authorization';
+    const value = mode === 'guest' ? `invalid-patch-${Date.now()}` : `Bearer ${member.token}`;
+    const added = await request(app).post('/api/cart').set(header, value)
+      .send({ productId, quantity: 2 });
+    expect(added.status).toBe(200);
+    const id = added.body.data.id;
+    const before = db.prepare('SELECT * FROM cart_items WHERE id = ?').get(id);
+    for (const quantity of [1.5, 0, -1, null, true, false, [1], {}, '3abc', 'Infinity']) {
+      const res = await request(app).patch(`/api/cart/${id}`).set(header, value).send({ quantity });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ data: null, error: 'VALIDATION_ERROR' });
+      expect(db.prepare('SELECT * FROM cart_items WHERE id = ?').get(id)).toEqual(before);
+    }
+    const valid = await request(app).patch(`/api/cart/${id}`).set(header, value).send({ quantity: '3' });
+    expect(valid.status).toBe(200);
+    expect(valid.body.data.quantity).toBe(3);
+  });
+
+  it.each([2, 0])('should cap an existing member cart when stock drops to %i during login merge', async (stock) => {
+    const db = require('../src/database');
+    const adminToken = await getAdminToken();
+    const created = await request(app).post('/api/admin/products')
+      .set('Authorization', `Bearer ${adminToken}`).send({ name: '庫存下降測試', price: 500, stock: 10 });
+    expect(created.status).toBe(201);
+    const id = created.body.data.id;
+    const email = `stock-drop-${stock}-${Date.now()}@example.com`;
+    const member = await registerUser({ email });
+    const guest = `stock-drop-${stock}-${Date.now()}`;
+    expect((await request(app).post('/api/cart').set('Authorization', `Bearer ${member.token}`)
+      .send({ productId: id, quantity: 5 })).status).toBe(200);
+    expect((await request(app).post('/api/cart').set('X-Session-Id', guest)
+      .send({ productId: id, quantity: 1 })).status).toBe(200);
+    const updated = await request(app).put(`/api/admin/products/${id}`)
+      .set('Authorization', `Bearer ${adminToken}`).send({ stock });
+    expect(updated.status).toBe(200);
+    const login = await request(app).post('/api/auth/login').set('X-Session-Id', guest)
+      .send({ email, password: 'password123' });
+    expect(login.status).toBe(200);
+    const cart = await request(app).get('/api/cart').set('Authorization', `Bearer ${login.body.data.token}`);
+    expect(cart.status).toBe(200);
+    expect(cart.body.data.items.map(item => ({ product_id: item.product_id, quantity: item.quantity })))
+      .toEqual(stock === 0 ? [] : [{ product_id: id, quantity: stock }]);
+    expect(db.prepare('SELECT * FROM cart_items WHERE session_id = ?').all(guest)).toEqual([]);
+    expect(db.prepare('SELECT stock FROM products WHERE id = ?').get(id).stock).toBe(stock);
+  });
+
 });

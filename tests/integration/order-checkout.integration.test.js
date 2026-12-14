@@ -424,6 +424,9 @@ describe('Order checkout integration flow', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const forgedResponses = [
+      // Missing and empty signatures must fail closed even with matching order fields.
+      `MerchantTradeNo=${merchantTradeNo}&TradeAmt=${order.total_amount}&TradeStatus=1`,
+      `MerchantTradeNo=${merchantTradeNo}&TradeAmt=${order.total_amount}&TradeStatus=1&CheckMacValue=`,
       // Tampered signature
       `MerchantID=${ECPAY_CONFIG.merchantId}&MerchantTradeNo=${merchantTradeNo}&TradeAmt=${order.total_amount}&TradeStatus=1&CheckMacValue=${'0'.repeat(64)}`,
       // Valid signature but a different amount

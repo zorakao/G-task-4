@@ -26,7 +26,7 @@ describe('Shipping module', () => {
       expect(result.shippingFee).toBe(120);
     });
 
-    it.skip('商品小計 1,500 元時免基本運費', () => {
+    it('商品小計 1,500 元時免基本運費', () => {
       const result = calculateShipping({ subtotal: 1500, method: HOME_DELIVERY });
 
       expect(result.qualifiesForFreeShipping).toBe(true);
@@ -90,4 +90,16 @@ describe('Shipping module', () => {
       expect(() => calculateShipping(input)).toThrow(TypeError);
     });
   });
+  it.each([HOME_DELIVERY, CONVENIENCE_STORE])('waives only the base fee at 1500 for %s', (method) => {
+    for (const isRemoteArea of [false, true]) {
+      for (const isExpress of [false, true]) {
+        const expected = (isRemoteArea ? 200 : 0) + (isExpress ? 250 : 0);
+        const result = calculateShipping({ subtotal: 1500, method, isRemoteArea, isExpress });
+        expect(result.baseFee).toBe(0);
+        expect(result.shippingFee).toBe(expected);
+        expect(result.totalAmount).toBe(1500 + expected);
+      }
+    }
+  });
+
 });
