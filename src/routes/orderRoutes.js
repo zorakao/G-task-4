@@ -3,6 +3,7 @@ const db = require('../database');
 const authMiddleware = require('../middleware/authMiddleware');
 const { queryTradeInfo } = require('../utils/ecpay');
 const { SHIPPING_METHODS, calculateShipping } = require('../utils/shipping');
+const { calculateCoupon } = require('../utils/coupon');
 const {
   serializeOrder,
   findOrderById,
@@ -52,6 +53,9 @@ function testEnvOnly(req, res, next) {
  *                 format: email
  *               recipientAddress:
  *                 type: string
+ *               couponCode:
+ *                 type: string
+ *                 description: 選填，不分大小寫；FLOWER100、SPRING10 可用，SUMMER50 已失效
  *               shippingMethod:
  *                 type: string
  *                 enum: [home_delivery, convenience_store]
@@ -74,6 +78,12 @@ function testEnvOnly(req, res, next) {
  *                       type: string
  *                     order_no:
  *                       type: string
+ *                     coupon_code:
+ *                       type: string
+ *                       nullable: true
+ *                     discount:
+ *                       type: integer
+ *                       description: 僅折抵商品小計；免運門檻以折後小計判斷
  *                     subtotal:
  *                       type: integer
  *                     shipping_fee:
@@ -108,7 +118,7 @@ function testEnvOnly(req, res, next) {
  *                 message:
  *                   type: string
  *       400:
- *         description: 購物車為空或庫存不足或收件資訊缺失
+ *         description: 購物車為空、庫存不足、收件資訊缺失或優惠碼無效（INVALID_COUPON）
  */
 router.post('/', (req, res) => {
   const {
@@ -117,7 +127,8 @@ router.post('/', (req, res) => {
     recipientAddress,
     shippingMethod,
     isRemoteArea,
-    isExpress
+    isExpress,
+    couponCode
   } = req.body;
   const userId = req.user.userId;
 
@@ -178,8 +189,14 @@ router.post('/', (req, res) => {
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.product_price * item.quantity, 0
   );
+  let coupon;
+  try {
+    coupon = calculateCoupon(subtotal, couponCode);
+  } catch (error) {
+    return res.status(400).json({ data: null, error: 'INVALID_COUPON', message: error.message });
+  }
   const shipping = calculateShipping({
-    subtotal,
+    subtotal: subtotal - coupon.discount,
     method: shippingMethod,
     isRemoteArea,
     isExpress
@@ -191,7 +208,8 @@ router.post('/', (req, res) => {
     delivery: { method: shippingMethod, isRemoteArea, isExpress },
     cartItems,
     subtotal,
-    shipping
+    shipping,
+    coupon
   });
 
   const order = findOrderById(orderId);
@@ -202,6 +220,8 @@ router.post('/', (req, res) => {
       id: order.id,
       order_no: order.order_no,
       subtotal: order.subtotal,
+      coupon_code: order.coupon_code,
+      discount: order.discount,
       shipping_fee: order.shipping_fee,
       shipping_method: order.shipping_method,
       is_remote_area: Boolean(order.is_remote_area),
@@ -244,6 +264,12 @@ router.post('/', (req, res) => {
  *                             type: string
  *                           order_no:
  *                             type: string
+ *                           coupon_code:
+ *                             type: string
+ *                             nullable: true
+ *                           discount:
+ *                             type: integer
+ *                             description: 僅折抵商品小計；免運門檻以折後小計判斷
  *                           subtotal:
  *                             type: integer
  *                           shipping_fee:
@@ -307,6 +333,12 @@ router.get('/', (req, res) => {
  *                       type: string
  *                     recipient_address:
  *                       type: string
+ *                     coupon_code:
+ *                       type: string
+ *                       nullable: true
+ *                     discount:
+ *                       type: integer
+ *                       description: 僅折抵商品小計；免運門檻以折後小計判斷
  *                     subtotal:
  *                       type: integer
  *                     shipping_fee:

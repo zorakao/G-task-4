@@ -206,3 +206,10 @@ stock        = 10 - 2 = 8
 - Supertest 會為 Express app 建立臨時本機監聽埠，但不會執行 `server.js` 的長時間 `app.listen()`。
 - Integration Test 之前端範圍為 EJS/靜態腳本 smoke test 與同等 HTTP 流程；真實瀏覽器 DOM、點擊及外部付款由 Playwright E2E 負責。
 - Vitest 會設定 `NODE_ENV=test`，種子管理員與註冊 API 的 bcrypt rounds 皆為 1；`PATCH /api/orders/:id/pay` 也只在此環境開放。
+
+
+## Issue #1 優惠碼回歸
+
+- `npm run test:unit`：Coupon 規則、大小寫、門檻、折扣四捨五入及上限。
+- `npm run test:integration`：保存折扣快照、附加費與金流表單總額，無效輸入前後逐欄比較訂單/品項/商品/購物車。
+- `npm run test:acceptance -- coupon`：Issue 指定的原始驗收測試，禁止修改該測試。
