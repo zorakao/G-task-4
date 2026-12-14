@@ -36,3 +36,12 @@ npm run postman            # 重生 OpenAPI 並產生 Postman Collection（不�
 - ./docs/FEATURES.md — 功能列表與完成狀態
 - ./docs/TESTING.md — 測試規範與指南
 - ./docs/CHANGELOG.md — 更新日誌
+
+## 專案 SubAgent（Codex）
+- `.codex/agents/security-reviewer.toml`：權限、身分驗證、金流及輸入驗證；只讀審查，不修改程式。
+- `.codex/agents/code-reviewer.toml`：業務邏輯、邊界與規格；檢查測試是否被刪除、跳過或放寬；只讀審查。
+- `.codex/agents/test-runner.toml`：以 `gpt-6-luna` 執行既有測試，只回報失敗項目、位置與可能原因；禁止編輯。
+- 使用者要求委派審查或測試時依職責選用，明確指定範圍、比較基準及測試命令；主代理彙整結果與處理修正。
+- Codex 自訂代理繼承主代理權限，沒有逐工具白名單；唯讀/禁止編輯為代理指令，並非獨立沙箱保證。
+- 需要系統強制唯讀時，另以唯讀權限的父工作階段執行 reviewer；不要將本設定當作安全隔離。
+- 建立設定不代表已執行審查或測試。使用示例：「請委派 security-reviewer 與 code-reviewer 審查本次變更，再由 test-runner 執行 Unit 與 Integration Test。」
