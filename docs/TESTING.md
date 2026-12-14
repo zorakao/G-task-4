@@ -13,10 +13,10 @@
 ## 執行指令
 
 ```bash
-# 單元與 API 測試（7 個檔案、55 項測試）
+# 單元與 API 測試（最近驗證：9 個檔案、80 項測試）
 npm run test:unit
 
-# 結帳、訂單、DB、庫存、回滾與綠界整合測試（10 項測試）
+# 結帳、訂單、DB、庫存、回滾與綠界整合測試（最近驗證：15 項測試）
 npm run test:integration
 
 # 已另行啟動 http://localhost:3001 後，執行真實付款 E2E
@@ -27,6 +27,8 @@ npm run postman
 ```
 
 Integration Test 不呼叫真實綠界 API，無需外部網路。
+
+測試數為 2026-12-14、提交 `2ee0128` 的 test-runner 驗證紀錄：Unit 80/80、Integration 15/15、order-filter 驗收 7/7，退出碼皆0、無跳過。coupon 驗收10/10的最近紀錄來自 `f473037`，不是在 `2ee0128` 重跑的結果。此文件同步沒有重跑測試；Acceptance 全套、取消訂單驗收與真實 E2E 不據此宣稱通過。
 
 ## 驗收測試（Acceptance Test）
 
@@ -45,7 +47,7 @@ npm run test:acceptance -- coupon       # 只跑檔名包含 coupon 的測試
 
 - 設定檔為 `vitest.acceptance.config.js`，同樣使用記憶體 SQLite。
 - 只透過 HTTP API 驗證，不依賴內部函式名稱或資料表結構；每個測試自建會員與指定價格的商品。
-- 在 Issue 完成前預期失敗，因此不包含在 `test:unit`、`test:integration` 與 CI 中。
+- 驗收結果依各 Issue 的實作與實際執行紀錄判斷，不一律視為通過或失敗；驗收仍不包含在 `test:unit`、`test:integration` 與 CI 中。
 
 ## 持續整合（CI）
 
@@ -120,7 +122,7 @@ Integration Test 中有兩層防護：
 用於 `npm run test:unit`：
 
 - 載入記憶體 SQLite 測試環境。
-- 排除 `tests/integration/**` 與 `tests/e2e/**`，避免 Vitest 載入 Playwright test API。
+- 排除 `tests/integration/**`、`tests/e2e/**` 與 `tests/acceptance/**`，避免 Vitest 載入 Playwright test API。
 - 循序執行原有單元/API 測試。
 
 ### `vitest.integration.config.js`
@@ -131,10 +133,12 @@ Integration Test 中有兩層防護：
 - 載入記憶體 SQLite setup 與原 DB 雜湊守衛。
 - 停用檔案平行執行，避免 fixture 相互影響。
 
-## 原有測試檔案
+## Unit／API 測試檔案
 
 | 檔案 | 範圍 |
 |------|------|
+| `tests/coupon.test.js` | 優惠碼大小寫、門檻、四捨五入、上限與無效輸入 |
+| `tests/orders-page.test.js` | 前端 orders.js 接收含 pagination 的回應，正確讀取 data.orders（VM 測試，非瀏覽器驗收） |
 | `tests/shipping.test.js` | Shipping 純函式、門檻與附加費 |
 | `tests/auth.test.js` | 註冊、登入、重複 Email、個人資料、非字串欄位、JSON 格式錯誤 |
 | `tests/products.test.js` | 商品列表、分頁、詳情與 404 |
@@ -161,7 +165,9 @@ Integration Test 中有兩層防護：
 | transaction 回滾 | 臨時 SQLite trigger 使第二筆品項寫入失敗，驗證訂單/品項/庫存/購物車全數回滾 |
 | ECPay AIO 表單 | staging action、MerchantTradeNo、TotalAmount、ItemName、URL 與 CheckMacValue |
 | QueryTradeInfo | mock 已付（附有效 CheckMacValue）、未付、HTTP 錯誤；驗證 API 與 DB 狀態 |
-| QueryTradeInfo 驗證 | 簽章遭竄改、金額不符的「已付」回應皆回 500，訂單維持 pending |
+| 優惠碼 | 折扣與運費快照、付款表單使用折後總額；無效碼不改變四張表實際欄位 |
+| 會員列表 | 狀態計數與本人隔離、分頁上限、空頁、同秒排序、非法參數不改變資料 |
+| QueryTradeInfo 驗證 | 簽章缺失/空白/遭竄改、金額不符的「已付」回應皆回 500，訂單維持 pending |
 
 ### 成功建單資料
 

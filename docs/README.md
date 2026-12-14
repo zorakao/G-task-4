@@ -1,6 +1,6 @@
 # 花卉電商網站（backend-project）
 
-花卉電商全端應用，提供前台商品瀏覽、購物車、配送費用計算、訂單管理，以及後台商品與訂單管理功能。支援訪客購物車（X-Session-Id）與會員登入（JWT）雙模式。
+花卉電商全端應用，提供前台商品瀏覽、購物車、配送費用與優惠碼計算、會員訂單狀態篩選與分頁，以及後台商品與訂單管理功能。支援訪客購物車（X-Session-Id）與會員登入（JWT）雙模式。
 
 ## 技術棧
 
@@ -80,8 +80,8 @@ npm run postman
 | `npm run dev:css` | Tailwind CSS watch 模式 |
 | `npm run css:build` | 編譯並壓縮 CSS |
 | `npm run test` | 同 `npm run test:unit` |
-| `npm run test:unit` | 執行單元與 API 測試（55 項） |
-| `npm run test:integration` | 執行結帳、DB、庫存、回滾與綠界整合測試（10 項） |
+| `npm run test:unit` | 執行單元與 API 測試（最近驗證80項，來源見 TESTING） |
+| `npm run test:integration` | 執行結帳、DB、庫存、回滾與綠界整合測試（最近驗證15項，來源見 TESTING） |
 | `npm run test:e2e` | 對已啟動的 3001 服務執行綠界網路 ATM 實測（1 項） |
 | `npm run test:acceptance` | 第四場 3 個 Issue 的驗收測試；可加檔名篩選，如 `npm run test:acceptance -- coupon` |
 | `npm run openapi` | 生成 openapi.json |
@@ -106,3 +106,7 @@ Vitest 與 Integration Test 皆使用記憶體 SQLite，不會修改專案根目
 | [CHANGELOG.md](./CHANGELOG.md) | 更新日誌 |
 | [plans/](./plans/) | 開發計畫目錄 |
 | [plans/archive/](./plans/archive/) | 已完成計畫歸檔 |
+
+## AI Issue 協作
+
+單一 Issue 使用 `/work-issue <編號>`；Issue Loop 依標籤逐輪處理，到 in-review 等待人工合併。標籤、代理、CI修正上限與停止邊界見[根目錄工作流程說明](../README.md#issue-工作流程)。Skill檔與應用程式排程分別管理，更新文件不會自行變更排程。

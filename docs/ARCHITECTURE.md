@@ -19,7 +19,9 @@
 ├── database.sqlite                 # 開發/生產 SQLite（首次啟動自動建立，不進版控；測試不會使用或修改）
 ├── .env                            # 環境變數（不進版控）
 ├── .env.example                    # 環境變數範本
-├── CLAUDE.md / AGENTS.md           # AI 協作規則（兩份內容相同，修改時須同步）
+├── CLAUDE.md / AGENTS.md           # AI 協作規則（共享規則須一致；AGENTS 另有 Codex 代理說明）
+├── .claude/skills/work-issue/SKILL.md # Claude Code Issue 工作流程（本機待審閱，尚未提交）
+├── .codex/agents/                 # security-reviewer、code-reviewer、test-runner 角色設定
 ├── .github/
 │   └── workflows/test.yml          # GitHub Actions CI：Unit + Integration Test（不跑 E2E）
 ├── README.md                       # 第四場作業前置準備與素材說明
@@ -34,6 +36,7 @@
 │   │   └── errorHandler.js         # 全域錯誤處理：依狀態碼對應錯誤碼與安全訊息，500 一律回「伺服器內部錯誤」
 │   ├── utils/
 │   │   ├── ecpay.js                # 綠界 ECPay 工具：CheckMacValue 簽章、URL 編碼、AIO 表單產生、QueryTradeInfo 查詢
+│   │   ├── coupon.js               # 優惠碼驗證與折扣純計算
 │   │   ├── shipping.js             # 配送費用純邏輯：基本運費、免運門檻、偏遠/急件附加費
 │   │   └── validators.js           # 共用輸入驗證：非空字串、選填字串、正整數
 │   ├── services/
@@ -43,7 +46,7 @@
 │       ├── authRoutes.js           # 認證路由：註冊、登入、個人資料
 │       ├── productRoutes.js        # 公開商品路由：列表（分頁）、詳情
 │       ├── cartRoutes.js           # 購物車路由：CRUD（含 dualAuth 雙模式認證邏輯）
-│       ├── orderRoutes.js          # 訂單路由：建立、列表、詳情、模擬付款、綠界付款查詢（全部需 JWT）
+│       ├── orderRoutes.js          # 訂單路由：建立（含優惠碼）、列表（狀態篩選/分頁）、詳情、模擬付款、綠界付款查詢（全部需 JWT）
 │       ├── adminProductRoutes.js   # 後台商品路由：CRUD（需 JWT + admin）
 │       ├── adminOrderRoutes.js     # 後台訂單路由：列表（含狀態篩選）、詳情（需 JWT + admin）
 │       └── pageRoutes.js           # 頁面路由：渲染 EJS 模板（無認證）+ 綠界付款表單頁
@@ -109,7 +112,9 @@
     │   ├── coupon.test.js           # Issue A：結帳優惠碼
     │   ├── cancel-order.test.js     # Issue B：取消未付款訂單並回補庫存
     │   └── order-filter.test.js     # Issue C：我的訂單篩選與分頁
-    ├── shipping.test.js            # Shipping 模組單元測試（13 項）
+    ├── coupon.test.js              # Coupon 模組單元測試
+    ├── orders-page.test.js         # 前端列表新回應格式相容（VM）
+    ├── shipping.test.js            # Shipping 模組單元測試
     ├── auth.test.js                # 認證 API 測試
     ├── products.test.js            # 商品 API 測試
     ├── cart.test.js                # 購物車 API 測試
@@ -179,8 +184,8 @@ server.js
 
 | 方法 | 路徑 | 認證 | 說明 | 檔案 |
 |------|------|------|------|------|
-| POST | `/api/orders` | JWT | 從購物車建立訂單（伺服器重算運費與總額） | orderRoutes.js |
-| GET | `/api/orders` | JWT | 自己的訂單列表 | orderRoutes.js |
+| POST | `/api/orders` | JWT | 從購物車建立訂單（伺服器計算折扣、運費與總額） | orderRoutes.js |
+| GET | `/api/orders` | JWT | 自己的訂單列表（狀態篩選、分頁） | orderRoutes.js |
 | GET | `/api/orders/:id` | JWT | 訂單詳情 | orderRoutes.js |
 | PATCH | `/api/orders/:id/pay` | JWT | 模擬付款（僅 `NODE_ENV=test`，其他環境 404） | orderRoutes.js |
 | POST | `/api/orders/:id/check-payment` | JWT | 查詢綠界付款狀態 | orderRoutes.js |
@@ -248,6 +253,8 @@ server.js
 }
 ```
 
+會員訂單列表使用 `data.orders`，同層含 `pagination`。`status` 可為 pending/paid/failed；page 預設1、limit預設10且最大50，查詢與計數皆限制本人，空列表 totalPages=0。
+
 ### 錯誤回應（4xx/5xx）
 
 ```json
@@ -264,6 +271,7 @@ server.js
 |--------|------------|------|
 | `VALIDATION_ERROR` | 400 | 缺少必填欄位、格式不正確、數值超出範圍 |
 | `STOCK_INSUFFICIENT` | 400 | 庫存不足 |
+| `INVALID_COUPON` | 400 | 優惠碼無效、失效、未達門檻或輸入型別不合法 |
 | `CART_EMPTY` | 400 | 購物車為空，無法建立訂單 |
 | `INVALID_STATUS` | 400 | 訂單狀態不允許此操作（如非 pending 訂單嘗試付款） |
 | `UNAUTHORIZED` | 401 | 未登入、Token 無效或已過期、使用者不存在 |
@@ -373,10 +381,14 @@ server.js
 | shipping_method | TEXT | NOT NULL DEFAULT 'home_delivery' | `home_delivery` 或 `convenience_store` |
 | is_remote_area | INTEGER | NOT NULL DEFAULT 0 | 偏遠地區快照（0/1） |
 | is_express | INTEGER | NOT NULL DEFAULT 0 | 當日急件快照（0/1） |
-| total_amount | INTEGER | NOT NULL | 訂單總金額（`subtotal + shipping_fee`） |
+| coupon_code | TEXT | 可為 NULL | 大寫優惠碼快照，未使用為 NULL |
+| discount | INTEGER | NOT NULL DEFAULT 0 | 商品折扣快照，未使用為0 |
+| total_amount | INTEGER | NOT NULL | 訂單總金額（`subtotal - discount + shipping_fee`） |
 | status | TEXT | NOT NULL DEFAULT 'pending', CHECK IN ('pending','paid','failed') | 訂單狀態 |
 | merchant_trade_no | TEXT | 可為 NULL | 綠界交易編號（由 order_no 去除連字號產生，如 `ORD20260412A1B2C`） |
 | created_at | TEXT | NOT NULL DEFAULT datetime('now') | 建立時間 |
+
+優惠碼欄位由啟動 migration 依 PRAGMA table_info 檢查後新增；舊訂單新增 coupon_code=NULL、discount=0，不因優惠碼欄位變更重算既有總額。開發服務啟動會執行 migration，文件或測試核對請勿因此開啟開發 DB。
 
 ### order_items
 
@@ -401,23 +413,28 @@ server.js
 ├─ 3. 檢查購物車是否為空 → 400 CART_EMPTY
 ├─ 4. 檢查每個品項庫存是否充足 → 400 STOCK_INSUFFICIENT（列出所有不足商品名稱）
 ├─ 5. 計算 subtotal = Σ(price × quantity)
-├─ 6. Shipping 模組計算 shippingFee 與 totalAmount = subtotal + shippingFee
+├─ 6. Coupon 模組驗證優惠碼並計算 discount（無效 → 400 INVALID_COUPON）
+│     Shipping 以 subtotal - discount 計算免運；totalAmount = subtotal - discount + shippingFee
 ├─ 7. 生成 orderNo: ORD-YYYYMMDD-{5碼UUID}
 │
 └─ 8. 🔒 Transaction 開始
-     ├─ INSERT orders 記錄
+     ├─ INSERT orders 記錄（含 coupon_code、discount 及配送快照）
      ├─ 對每個購物車品項：
      │   ├─ INSERT order_items（快照 product_name, product_price）
      │   └─ UPDATE products SET stock = stock - quantity
      └─ DELETE cart_items WHERE user_id = ?
      🔒 Transaction 結束
 │
-└─ 9. 回傳 201 + subtotal、shipping_fee、total_amount 與訂單詳情
+└─ 9. 回傳 201 + subtotal、coupon_code、discount、shipping_fee、total_amount 與訂單詳情
 ```
+
+## Coupon 模組
+
+`src/utils/coupon.js` 的 `calculateCoupon(subtotal, couponCode)` 只計算商品折扣，不依賴資料庫。FLOWER100 滿800折100；SPRING10 折商品小計10%、四捨五入且最多300；SUMMER50 已失效。省略優惠碼回 null/0，字串去除首尾空白並轉大寫；無效輸入拒絕，折扣不超過商品小計。訂單路由將原小計、優惠碼與折扣一起傳入原有 transaction，避免優惠碼規則散落在付款或前端。
 
 ## Shipping 模組
 
-`src/utils/shipping.js` 不依賴 Express 或資料庫，專責根據 `subtotal`、配送方式、偏遠地區與當日急件條件，計算基本運費、附加費、最終運費與訂單總額。滿 1,500 元僅免基本運費，附加費仍依條件累加。建立訂單路由不接受前端自行計算的金額。
+`src/utils/shipping.js` 不依賴 Express 或資料庫，專責根據 `subtotal`、配送方式、偏遠地區與當日急件條件，計算基本運費、附加費、最終運費與訂單總額。建單時傳入的是折後商品小計；滿 1,500 元僅免基本運費，附加費仍依條件累加。建立訂單路由不接受前端自行計算的金額。
 
 ## 綠界金流付款流程
 
