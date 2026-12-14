@@ -279,7 +279,11 @@
 
 ### GET /api/orders — 訂單列表
 
-**行為描述**：回傳當前使用者的所有訂單，依建立時間降序排列。無分頁。
+**行為描述**：只回傳當前會員的訂單，依建立時間降序排列；同秒以建立順序反向穩定排序。
+
+**查詢參數**：`status` 選填 pending/paid/failed；`page` 預設1；`limit` 預設10、超過50以50計。page/limit 必須為可安全處理的正整數字串（不接受小數、空字串、重複參數或物件）；offset 超出安全整數範圍亦回400 `VALIDATION_ERROR`。
+
+**回應**：`data: { orders, pagination: { page, limit, total, totalPages } }`；total 僅計算本人且符合狀態的資料，totalPages 為向上取整；無資料為0，超出頁數回空陣列。既有前端仍讀取 `data.orders`，不新增選做篩選/分頁UI；預設顯示第一頁。
 
 **回應欄位**：id, order_no, subtotal, shipping_fee, shipping_method, is_remote_area, is_express, total_amount, status, created_at
 

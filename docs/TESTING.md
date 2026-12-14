@@ -213,3 +213,10 @@ stock        = 10 - 2 = 8
 - `npm run test:unit`：Coupon 規則、大小寫、門檻、折扣四捨五入及上限。
 - `npm run test:integration`：保存折扣快照、附加費與金流表單總額，無效輸入前後逐欄比較訂單/品項/商品/購物車。
 - `npm run test:acceptance -- coupon`：Issue 指定的原始驗收測試，禁止修改該測試。
+
+
+## Issue #3 訂單列表回歸
+
+- Unit：既有前端 orders.js 接收含 pagination 的新回應仍正確讀取 data.orders。
+- Integration：本人資料/狀態計數、預設/指定分頁、每頁上限、同秒穩定排序、空列表/超出頁數、非法查詢與完整欄位不變。
+- 驗收：`npm run test:acceptance -- order-filter`，不得修改 tests/acceptance/order-filter.test.js。

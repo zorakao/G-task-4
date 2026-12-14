@@ -499,4 +499,62 @@ describe('Order checkout integration flow', () => {
     }
   });
 
+  it('filters and paginates only the member orders with matching totals and stable ordering', async () => {
+    const mine = await createPendingOrder(primaryProduct, 'list-mine@example.com');
+    const other = await createPendingOrder(primaryProduct, 'list-other@example.com');
+    const clone = db.prepare(`INSERT INTO orders
+      (id, order_no, user_id, recipient_name, recipient_email, recipient_address,
+       subtotal, shipping_fee, total_amount, status, created_at)
+      SELECT ?, ?, user_id, recipient_name, recipient_email, recipient_address,
+       subtotal, shipping_fee, total_amount, ?, ? FROM orders WHERE id = ?`);
+    for (let index = 1; index < 12; index++) {
+      clone.run(`list-order-${index}`, `LIST-${index}`, ['pending', 'paid', 'failed'][index % 3],
+        '2026-12-14 12:00:00', mine.order.id);
+    }
+    const expected = db.prepare('SELECT id FROM orders WHERE user_id = ? ORDER BY created_at DESC, rowid DESC')
+      .all(mine.user.id).map(order => order.id);
+    const list = query => request(app).get(`/api/orders${query}`).set('Authorization', `Bearer ${mine.token}`);
+    const first = await list('');
+    expectEnvelope(first, 200);
+    expect(first.body.data.pagination).toEqual({ page: 1, limit: 10, total: 12, totalPages: 2 });
+    expect(first.body.data.orders.map(order => order.id)).toEqual(expected.slice(0, 10));
+    expect(first.body.data.orders.some(order => order.id === other.order.id)).toBe(false);
+    const third = await list('?page=3&limit=5');
+    expect(third.body.data.pagination).toEqual({ page: 3, limit: 5, total: 12, totalPages: 3 });
+    expect(third.body.data.orders.map(order => order.id)).toEqual(expected.slice(10));
+    const capped = await list('?limit=100');
+    expect(capped.body.data.pagination.limit).toBe(50);
+    expect(capped.body.data.orders).toHaveLength(12);
+    for (const status of ['pending', 'paid', 'failed']) {
+      const filtered = await list(`?status=${status}&limit=2&page=2`);
+      const rows = db.prepare('SELECT id FROM orders WHERE user_id = ? AND status = ? ORDER BY created_at DESC, rowid DESC')
+        .all(mine.user.id, status);
+      expect(filtered.body.data.pagination).toEqual({ page: 2, limit: 2, total: rows.length, totalPages: Math.ceil(rows.length / 2) });
+      expect(filtered.body.data.orders.map(order => order.id)).toEqual(rows.slice(2, 4).map(order => order.id));
+      expect(filtered.body.data.orders.every(order => order.status === status)).toBe(true);
+    }
+    const emptyPage = await list('?page=99');
+    expect(emptyPage.body.data.orders).toEqual([]);
+    expect(emptyPage.body.data.pagination.total).toBe(12);
+    const emptyMember = await registerMember('list-empty@example.com');
+    const empty = await request(app).get('/api/orders').set('Authorization', `Bearer ${emptyMember.token}`);
+    expect(empty.body.data).toEqual({ orders: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
+  });
+
+  it('rejects malformed list parameters without modifying database fields', async () => {
+    const mine = await createPendingOrder(primaryProduct);
+    const snapshot = () => Object.fromEntries(['orders', 'order_items', 'products', 'cart_items']
+      .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()]));
+    const before = snapshot();
+    for (const query of ['status=unknown', 'status=', 'status=paid&status=pending', 'status[x]=paid',
+      'page=0', 'page=-1', 'page=1.5', 'page=2abc', 'page=', 'page=1&page=2', 'page[x]=1',
+      'page=9007199254740991&limit=50', 'limit=0', 'limit=-1', 'limit=2.1', 'limit=1e2', 'limit=', 'limit=Infinity']) {
+      const response = await request(app).get(`/api/orders?${query}`)
+        .set('Authorization', `Bearer ${mine.token}`);
+      expectEnvelope(response, 400);
+      expect(response.body).toMatchObject({ data: null, error: 'VALIDATION_ERROR' });
+      expect(snapshot()).toEqual(before);
+    }
+  });
+
 });

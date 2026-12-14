@@ -244,7 +244,28 @@ router.post('/', (req, res) => {
  *     tags: [Orders]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [pending, paid, failed]
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         description: 每頁筆數，超過 50 以 50 計
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 10
  *     responses:
+ *       400:
+ *         description: status 無效或 page/limit 非有效正整數
  *       200:
  *         description: 成功
  *         content:
@@ -255,6 +276,17 @@ router.post('/', (req, res) => {
  *                 data:
  *                   type: object
  *                   properties:
+ *                     pagination:
+ *                       type: object
+ *                       properties:
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
+ *                         total:
+ *                           type: integer
+ *                         totalPages:
+ *                           type: integer
  *                     orders:
  *                       type: array
  *                       items:
@@ -289,10 +321,23 @@ router.post('/', (req, res) => {
  *                   type: string
  */
 router.get('/', (req, res) => {
-  const orders = listOrdersForUser(req.user.userId);
+  const { status, page: rawPage = '1', limit: rawLimit = '10' } = req.query;
+  function positiveInteger(value) {
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number > 0 ? number : null;
+  }
+  const page = positiveInteger(rawPage);
+  const requestedLimit = positiveInteger(rawLimit);
+  const limit = requestedLimit === null ? null : Math.min(requestedLimit, 50);
+  if ((status !== undefined && !['pending', 'paid', 'failed'].includes(status)) ||
+      page === null || limit === null || !Number.isSafeInteger((page - 1) * limit)) {
+    return res.status(400).json({ data: null, error: 'VALIDATION_ERROR', message: 'status 必須為 pending、paid 或 failed，page 與 limit 必須為有效正整數' });
+  }
+  const { orders, pagination } = listOrdersForUser(req.user.userId, { status, page, limit });
 
   res.json({
-    data: { orders: orders.map(serializeOrder) },
+    data: { orders: orders.map(serializeOrder), pagination },
     error: null,
     message: '成功'
   });
