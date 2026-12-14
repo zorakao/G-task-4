@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- Issue #3：會員訂單列表支援狀態篩選與分頁，限制每頁最多50筆，回應包含 pagination；保留本人資料隔離與前端格式相容。
 - Issue #1：結帳優惠碼 FLOWER100 / SPRING10，拒絕失效 SUMMER50；折後金額判斷免運，保存優惠碼與折扣快照，更新 API 文件及回歸測試。
 
 ### Changed

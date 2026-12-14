@@ -26,12 +26,16 @@ function findOrderForUser(orderId, userId) {
   return db.prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?').get(orderId, userId);
 }
 
-function listOrdersForUser(userId) {
-  return db.prepare(
+function listOrdersForUser(userId, { status, page = 1, limit = 10 } = {}) {
+  const where = status ? 'user_id = ? AND status = ?' : 'user_id = ?';
+  const params = status ? [userId, status] : [userId];
+  const total = db.prepare(`SELECT COUNT(*) AS total FROM orders WHERE ${where}`).get(...params).total;
+  const orders = db.prepare(
     `SELECT id, order_no, subtotal, shipping_fee, shipping_method,
             is_remote_area, is_express, coupon_code, discount, total_amount, status, created_at
-     FROM orders WHERE user_id = ? ORDER BY created_at DESC`
-  ).all(userId);
+     FROM orders WHERE ${where} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
+  ).all(...params, limit, (page - 1) * limit);
+  return { orders, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
 
 function getOrderItems(orderId) {
